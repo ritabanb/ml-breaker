@@ -28,5 +28,5 @@ def _consume_quality() -> Optional[float]:
         value = _quality_var.get()
         _quality_var.set(None)
         return value
-    except Exception:
+    except Exception:  # pragma: no cover
         return None

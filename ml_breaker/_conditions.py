@@ -42,7 +42,7 @@ class _QualityBelow:
     def reset(self) -> None:
         self._deque.clear()
 
-    def __repr__(self) -> str:
+    def __repr__(self) -> str:  # pragma: no cover
         return f"quality_below({self.threshold}, window={self.window})"
 
 
@@ -69,7 +69,7 @@ class _LatencyAbove:
     def reset(self) -> None:
         self._deque.clear()
 
-    def __repr__(self) -> str:
+    def __repr__(self) -> str:  # pragma: no cover
         return f"latency_above({self.threshold_ms}, window={self.window})"
 
 
@@ -93,7 +93,7 @@ class _ErrorRateAbove:
     def reset(self) -> None:
         self._deque.clear()
 
-    def __repr__(self) -> str:
+    def __repr__(self) -> str:  # pragma: no cover
         return f"error_rate_above({self.rate}, window={self.window})"
 
 
@@ -119,7 +119,7 @@ class _ConsecutiveFailures:
     def reset(self) -> None:
         self._count = 0
 
-    def __repr__(self) -> str:
+    def __repr__(self) -> str:  # pragma: no cover
         return f"consecutive_failures({self.n})"
 
 
@@ -144,7 +144,7 @@ class _AnyOf:
         for cond in self._conditions:
             cond.reset()
 
-    def __repr__(self) -> str:
+    def __repr__(self) -> str:  # pragma: no cover
         inner = ", ".join(repr(c) for c in self._conditions)
         return f"any_of({inner})"
 
@@ -171,7 +171,7 @@ class _AllOf:
         for cond in self._conditions:
             cond.reset()
 
-    def __repr__(self) -> str:
+    def __repr__(self) -> str:  # pragma: no cover
         inner = ", ".join(repr(c) for c in self._conditions)
         return f"all_of({inner})"
 

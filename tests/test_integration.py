@@ -226,3 +226,38 @@ def test_any_of_composition_trips_on_either():
     # 3rd call: window full → trips immediately → fallback="raise" raises CircuitBreakerOpen
     with pytest.raises(CircuitBreakerOpen):
         fn(0.2)
+
+
+# ---------------------------------------------------------------------------
+# 8. report_quality rejects non-numeric types (covers _context.py L14)
+# ---------------------------------------------------------------------------
+
+def test_report_quality_rejects_invalid_types():
+    with pytest.raises(TypeError):
+        report_quality(True)       # bool rejected despite bool subclassing int
+    with pytest.raises(TypeError):
+        report_quality("0.5")      # string rejected
+    with pytest.raises(TypeError):
+        report_quality(None)       # None rejected
+
+
+# ---------------------------------------------------------------------------
+# 9. score_fn that raises → quality=None (neutral), never trips (covers L107-108)
+# ---------------------------------------------------------------------------
+
+def test_score_fn_exception_treated_as_no_quality():
+    @circuit_breaker(
+        trip_on=quality_below(threshold=0.5, window=3, score_fn=lambda r: 1 / 0),
+        fallback="raise",
+        require_quality_signal=False,
+        name="test_score_fn_exception",
+    )
+    def fn():
+        return "ok"
+
+    # score_fn always raises ZeroDivisionError → quality=None → neutral → never trips
+    for _ in range(10):
+        result = fn()
+        assert result == "ok"
+
+    assert fn.breaker.state == State.CLOSED

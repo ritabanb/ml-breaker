@@ -9,6 +9,7 @@ import pytest
 import ml_breaker._registry as _registry
 from ml_breaker import CircuitBreaker, CircuitBreakerOpen, State, circuit_breaker
 from ml_breaker._conditions import consecutive_failures, quality_below
+from ml_breaker._context import report_quality
 
 
 @pytest.fixture(autouse=True)
@@ -498,3 +499,112 @@ def test_thread_safety():
 
     assert not errors, f"Unexpected errors: {errors}"
     assert not invalid_states, f"Invalid states encountered: {invalid_states}"
+
+
+# ---------------------------------------------------------------------------
+# 16. last_trip_at is set after a trip (covers _breaker.py L72-73)
+# ---------------------------------------------------------------------------
+
+def test_last_trip_at_set_on_trip():
+    @circuit_breaker(trip_on=consecutive_failures(1), fallback=0, name="test_last_trip_at")
+    def fn():
+        raise RuntimeError("fail")
+
+    assert fn.breaker.last_trip_at is None
+    fn()  # trips (fallback=0 so no raise); last_trip_at must be set now
+    assert fn.breaker.last_trip_at is not None
+
+
+# ---------------------------------------------------------------------------
+# 17. HALF_OPEN: condition trips (no error) → fallback returned (covers L136)
+# ---------------------------------------------------------------------------
+
+def test_half_open_condition_trip_without_error_returns_fallback():
+    call_times = [0.0]
+
+    def mock_monotonic():
+        return call_times[0]
+
+    with patch("ml_breaker._breaker.time.monotonic", side_effect=mock_monotonic):
+        @circuit_breaker(
+            trip_on=quality_below(threshold=0.5, window=1),
+            fallback="quality_fallback",
+            half_open_after=60.0,
+            recovery_threshold=2,
+            name="test_halfopen_cond_trip",
+        )
+        def fn():
+            report_quality(0.1)   # always low quality; no exception
+            return "model_result"
+
+        breaker = fn.breaker
+
+        # Force OPEN
+        with breaker._lock:
+            breaker._state = State.OPEN
+            breaker._trip_count = 1
+            breaker._last_trip_at = 0.0
+
+        call_times[0] = 100.0
+
+        # Probe: fn returns cleanly but quality condition trips → fallback, state back to OPEN
+        result = fn()
+        assert result == "quality_fallback"
+        assert breaker.state == State.OPEN
+
+
+# ---------------------------------------------------------------------------
+# 18. CircuitBreaker.get() classmethod (covers _breaker.py L193-195)
+# ---------------------------------------------------------------------------
+
+def test_circuitbreaker_get():
+    @circuit_breaker(trip_on=consecutive_failures(3), fallback="raise", name="test_cb_get")
+    def fn():
+        return "ok"
+
+    cb = CircuitBreaker.get("test_cb_get")
+    assert cb is fn.breaker
+
+
+# ---------------------------------------------------------------------------
+# 19. CircuitBreaker.all() classmethod (covers _breaker.py L199-201 + _registry.py L61)
+# ---------------------------------------------------------------------------
+
+def test_circuitbreaker_all():
+    @circuit_breaker(trip_on=consecutive_failures(3), fallback="raise", name="test_cb_all_a")
+    def fn1():
+        return "ok"
+
+    @circuit_breaker(trip_on=consecutive_failures(3), fallback="raise", name="test_cb_all_b")
+    def fn2():
+        return "ok"
+
+    all_breakers = CircuitBreaker.all()
+    assert "test_cb_all_a" in all_breakers
+    assert "test_cb_all_b" in all_breakers
+    assert all_breakers["test_cb_all_a"] is fn1.breaker
+
+
+# ---------------------------------------------------------------------------
+# 20. Registering a different instance under an existing name raises ValueError
+#     (covers _registry.py L25-31)
+# ---------------------------------------------------------------------------
+
+def test_registry_duplicate_name_raises():
+    import ml_breaker._registry as reg
+
+    @circuit_breaker(trip_on=consecutive_failures(3), fallback="raise", name="test_dup_reg")
+    def fn():
+        return "ok"
+
+    other = CircuitBreaker(
+        trip_on=consecutive_failures(3),
+        fallback="raise",
+        half_open_after=60,
+        recovery_threshold=2,
+        name="test_dup_reg",
+        require_quality_signal=False,
+        on_state_change=None,
+    )
+    with pytest.raises(ValueError, match="test_dup_reg"):
+        reg.register("test_dup_reg", other)

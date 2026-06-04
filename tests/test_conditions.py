@@ -235,3 +235,38 @@ def test_any_of_requires_2_conditions():
 def test_all_of_requires_2_conditions():
     with pytest.raises(ValueError):
         all_of(consecutive_failures(1))
+
+
+# ===========================================================================
+# reset() coverage for latency_above, error_rate_above, all_of
+# ===========================================================================
+
+def test_latency_above_reset_clears_window():
+    cond = latency_above(threshold_ms=100.0, window=2)
+    cond(_ok(latency_ms=200.0))
+    cond(_ok(latency_ms=200.0))  # window full — would trip next call
+    cond.reset()
+    # after reset window is empty; one call can't fill window=2
+    assert cond(_ok(latency_ms=200.0)) is False
+
+
+def test_error_rate_above_reset_clears_window():
+    cond = error_rate_above(rate=0.5, window=2)
+    cond(_err())
+    cond(_err())  # window full, mean=1.0 > 0.5 — would trip next call
+    cond.reset()
+    # after reset window is empty; one error can't fill window=2
+    assert cond(_err()) is False
+
+
+def test_all_of_reset_propagates():
+    first = MagicMock(return_value=False)
+    first.reset = MagicMock()
+    second = MagicMock(return_value=False)
+    second.reset = MagicMock()
+
+    cond = all_of(first, second)
+    cond.reset()
+
+    first.reset.assert_called_once()
+    second.reset.assert_called_once()
