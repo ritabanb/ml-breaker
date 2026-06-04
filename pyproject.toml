@@ -1,0 +1,19 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "ml-breaker"
+version = "0.1.0"
+description = "Quality-aware circuit breaker for production ML pipelines"
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.9"
+dependencies = []
+
+[project.optional-dependencies]
+metrics = ["prometheus_client>=0.17"]
+dev = ["pytest>=7", "pytest-cov", "hatchling"]
+
+[project.urls]
+Homepage = "https://github.com/ritabanb/ml-breaker"
