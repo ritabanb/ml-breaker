@@ -9,6 +9,19 @@ description = "Quality-aware circuit breaker for production ML pipelines"
 readme = "README.md"
 license = {text = "MIT"}
 requires-python = ">=3.9"
+authors = [{name = "Ritaban Bhattacharya", email = "ritabanb@gmail.com"}]
+keywords = ["circuit-breaker", "machine-learning", "mlops", "reliability", "quality"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+]
 dependencies = []
 
 [project.optional-dependencies]
@@ -17,3 +30,8 @@ dev = ["pytest>=7", "pytest-cov", "hatchling"]
 
 [project.urls]
 Homepage = "https://github.com/ritabanb/ml-breaker"
+Repository = "https://github.com/ritabanb/ml-breaker"
+Issues = "https://github.com/ritabanb/ml-breaker/issues"
+
+[tool.hatch.build.targets.wheel]
+packages = ["ml_breaker"]
