@@ -5,7 +5,6 @@ from unittest.mock import patch
 
 import pytest
 
-import ml_breaker._registry as _registry
 from ml_breaker import CircuitBreakerOpen, State, circuit_breaker
 from ml_breaker._conditions import (
     any_of,
@@ -14,13 +13,6 @@ from ml_breaker._conditions import (
     quality_below,
 )
 from ml_breaker._context import report_quality
-
-
-@pytest.fixture(autouse=True)
-def clear_registry():
-    _registry.clear()
-    yield
-    _registry.clear()
 
 
 # ---------------------------------------------------------------------------
@@ -261,3 +253,37 @@ def test_score_fn_exception_treated_as_no_quality():
         assert result == "ok"
 
     assert fn.breaker.state == State.CLOSED
+
+
+# ---------------------------------------------------------------------------
+# 10. __version__ is exported and matches pyproject.toml
+# ---------------------------------------------------------------------------
+
+def test_version_exported():
+    import ml_breaker
+    assert hasattr(ml_breaker, "__version__")
+    assert ml_breaker.__version__ == "0.1.1"
+
+
+# ---------------------------------------------------------------------------
+# 11. Condition Protocol: built-in conditions satisfy it; plain callables do not
+# ---------------------------------------------------------------------------
+
+def test_condition_protocol():
+    from ml_breaker import Condition
+    from ml_breaker._conditions import (
+        quality_below, latency_above, error_rate_above,
+        consecutive_failures, any_of, all_of,
+    )
+    for cond in [
+        quality_below(0.7),
+        latency_above(1000),
+        error_rate_above(0.5),
+        consecutive_failures(3),
+        any_of(consecutive_failures(2), consecutive_failures(3)),
+        all_of(consecutive_failures(2), consecutive_failures(3)),
+    ]:
+        assert isinstance(cond, Condition), f"{cond!r} should satisfy Condition protocol"
+
+    # A plain callable without reset() does NOT satisfy the protocol
+    assert not isinstance(lambda r: True, Condition)

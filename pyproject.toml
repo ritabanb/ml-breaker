@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "ml-breaker"
-version = "0.1.0"
+version = "0.1.1"
 description = "Quality-aware circuit breaker for production ML pipelines"
 readme = "README.md"
 license = {text = "MIT"}
@@ -35,3 +35,4 @@ Issues = "https://github.com/ritabanb/ml-breaker/issues"
 
 [tool.hatch.build.targets.wheel]
 packages = ["ml_breaker"]
+include = ["ml_breaker/py.typed"]

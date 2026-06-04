@@ -2,13 +2,16 @@
 
 import enum
 import functools
+import inspect
 import logging
 import threading
 import time
 from typing import Any, Callable, Optional
 
 from ml_breaker._context import _consume_quality
-from ml_breaker._conditions import CallRecord
+from ml_breaker._conditions import CallRecord, Condition
+
+_log = logging.getLogger("ml_breaker")
 
 
 class State(enum.Enum):
@@ -28,11 +31,17 @@ class CircuitBreakerOpen(Exception):
             f"Circuit breaker '{name}' is {state.value} (tripped {trip_count} times)"
         )
 
+    def __str__(self) -> str:
+        return (
+            f"CircuitBreaker '{self.name}' is OPEN "
+            f"(tripped {self.trip_count} times)"
+        )
+
 
 class CircuitBreaker:
     def __init__(
         self,
-        trip_on,
+        trip_on: Condition,
         fallback,
         half_open_after: float,
         recovery_threshold: int,
@@ -40,6 +49,10 @@ class CircuitBreaker:
         require_quality_signal: bool,
         on_state_change,
     ):
+        if half_open_after <= 0:
+            raise ValueError(f"half_open_after must be > 0, got {half_open_after}")
+        if recovery_threshold < 1:
+            raise ValueError(f"recovery_threshold must be >= 1, got {recovery_threshold}")
         self._trip_on = trip_on
         self._fallback = fallback
         self._half_open_after = half_open_after
@@ -151,9 +164,15 @@ class CircuitBreaker:
             self._trip_count += 1
             self._last_trip_at = time.monotonic()
             self._probe_successes = 0
+            _log.warning(
+                "Circuit breaker '%s' opened (trip #%d)", self.name, self._trip_count
+            )
+        elif new_state == State.HALF_OPEN:
+            _log.info("Circuit breaker '%s' probing (half-open)", self.name)
         elif new_state == State.CLOSED:
             self._probe_successes = 0
             self._trip_on.reset()
+            _log.info("Circuit breaker '%s' closed", self.name)
 
         if self._on_state_change and old_state != new_state:
             try:
@@ -175,6 +194,12 @@ class CircuitBreaker:
             return self._fallback(*args, **kwargs)
         else:
             return self._fallback
+
+    def __repr__(self) -> str:
+        return (
+            f"CircuitBreaker({self.name!r}, state={self.state.value}, "
+            f"trips={self.trip_count})"
+        )
 
     def reset(self) -> None:
         """Force the breaker back to CLOSED (intended for tests)."""
@@ -214,7 +239,7 @@ def _extract_score_fn(condition):
 
 
 def circuit_breaker(
-    trip_on,
+    trip_on: Condition,
     fallback="raise",
     half_open_after: float = 60,
     recovery_threshold: int = 2,
@@ -225,6 +250,12 @@ def circuit_breaker(
     """Decorator factory wrapping a callable with a circuit breaker."""
 
     def decorator(fn):
+        if inspect.iscoroutinefunction(fn):
+            raise TypeError(
+                f"@circuit_breaker does not support async functions (got {fn.__qualname__!r}). "
+                "Async support is planned for v0.2."
+            )
+
         resolved_name = name or f"{fn.__module__}.{fn.__qualname__}"
 
         score_fn = _extract_score_fn(trip_on)

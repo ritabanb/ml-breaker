@@ -12,13 +12,6 @@ from ml_breaker._conditions import consecutive_failures, quality_below
 from ml_breaker._context import report_quality
 
 
-@pytest.fixture(autouse=True)
-def clear_registry():
-    _registry.clear()
-    yield
-    _registry.clear()
-
-
 # ---------------------------------------------------------------------------
 # 1. CLOSED — normal call passes through
 # ---------------------------------------------------------------------------
@@ -608,3 +601,121 @@ def test_registry_duplicate_name_raises():
     )
     with pytest.raises(ValueError, match="test_dup_reg"):
         reg.register("test_dup_reg", other)
+
+
+# ---------------------------------------------------------------------------
+# 21. ValueError raised for half_open_after <= 0 (Fix 1)
+# ---------------------------------------------------------------------------
+
+def test_invalid_half_open_after_raises():
+    with pytest.raises(ValueError, match="half_open_after"):
+        CircuitBreaker(
+            trip_on=consecutive_failures(1),
+            fallback="raise",
+            half_open_after=0,
+            recovery_threshold=1,
+            name="test_invalid_half_open",
+            require_quality_signal=False,
+            on_state_change=None,
+        )
+
+
+# ---------------------------------------------------------------------------
+# 22. ValueError raised for recovery_threshold < 1 (Fix 1)
+# ---------------------------------------------------------------------------
+
+def test_invalid_recovery_threshold_raises():
+    with pytest.raises(ValueError, match="recovery_threshold"):
+        CircuitBreaker(
+            trip_on=consecutive_failures(1),
+            fallback="raise",
+            half_open_after=60,
+            recovery_threshold=0,
+            name="test_invalid_recovery",
+            require_quality_signal=False,
+            on_state_change=None,
+        )
+
+
+# ---------------------------------------------------------------------------
+# 23. str(CircuitBreakerOpen) contains name and trip_count (Fix 2)
+# ---------------------------------------------------------------------------
+
+def test_circuit_breaker_open_str():
+    exc = CircuitBreakerOpen(name="my_model", state=State.OPEN, trip_count=3)
+    s = str(exc)
+    assert "my_model" in s
+    assert "3" in s
+
+
+# ---------------------------------------------------------------------------
+# 24. WARNING logged when breaker opens (default logging)
+# ---------------------------------------------------------------------------
+
+def test_open_transition_emits_warning(caplog):
+    import logging
+    with caplog.at_level(logging.WARNING, logger="ml_breaker"):
+        @circuit_breaker(trip_on=consecutive_failures(1), fallback=0, name="test_log_open")
+        def fn():
+            raise RuntimeError("fail")
+
+        fn()  # trips; fallback=0 so no raise
+
+    assert any("test_log_open" in r.message and "opened" in r.message
+               for r in caplog.records)
+    assert any(r.levelno == logging.WARNING for r in caplog.records)
+
+
+# ---------------------------------------------------------------------------
+# 25. INFO logged on HALF_OPEN and CLOSED transitions
+# ---------------------------------------------------------------------------
+
+def test_async_function_raises_type_error():
+    with pytest.raises(TypeError, match="async"):
+        @circuit_breaker(trip_on=consecutive_failures(1), fallback="raise")
+        async def async_fn():
+            pass
+
+
+def test_circuit_breaker_repr():
+    @circuit_breaker(trip_on=consecutive_failures(3), fallback="raise", name="test_repr")
+    def fn():
+        return "ok"
+
+    r = repr(fn.breaker)
+    assert "test_repr" in r
+    assert "closed" in r
+    assert "trips=0" in r
+
+
+def test_halfopen_and_closed_transitions_emit_info(caplog):
+    import logging
+    call_times = [0.0]
+
+    def mock_monotonic():
+        return call_times[0]
+
+    with caplog.at_level(logging.INFO, logger="ml_breaker"):
+        with patch("ml_breaker._breaker.time.monotonic", side_effect=mock_monotonic):
+            @circuit_breaker(
+                trip_on=consecutive_failures(1),
+                fallback=None,
+                half_open_after=60.0,
+                recovery_threshold=1,
+                name="test_log_transitions",
+            )
+            def fn():
+                pass
+
+            breaker = fn.breaker
+            with breaker._lock:
+                breaker._state = State.OPEN
+                breaker._trip_count = 1
+                breaker._last_trip_at = 0.0
+
+            call_times[0] = 100.0
+            fn()  # OPEN→HALF_OPEN→CLOSED (recovery_threshold=1)
+
+    messages = [r.message for r in caplog.records]
+    assert any("probing" in m and "test_log_transitions" in m for m in messages)
+    assert any("closed" in m and "test_log_transitions" in m for m in messages)

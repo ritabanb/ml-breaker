@@ -7,10 +7,14 @@ from ml_breaker._conditions import (
     any_of,
     all_of,
     CallRecord,
+    Condition,
 )
 from ml_breaker._context import report_quality
 
+__version__ = "0.1.1"
+
 __all__ = [
+    "__version__",
     "circuit_breaker",
     "CircuitBreaker",
     "State",
@@ -22,5 +26,6 @@ __all__ = [
     "any_of",
     "all_of",
     "CallRecord",
+    "Condition",
     "report_quality",
 ]

@@ -3,7 +3,7 @@
 import collections
 from dataclasses import dataclass
 from statistics import mean
-from typing import Optional
+from typing import Optional, Protocol, runtime_checkable
 
 
 @dataclass
@@ -11,6 +11,14 @@ class CallRecord:
     latency_ms: float
     error: Optional[Exception]  # None on success
     quality: Optional[float]    # None if no quality signal was emitted
+
+
+@runtime_checkable
+class Condition(Protocol):
+    """Protocol for trip conditions. Any object with __call__ and reset() qualifies."""
+
+    def __call__(self, record: CallRecord) -> bool: ...
+    def reset(self) -> None: ...
 
 
 # ---------------------------------------------------------------------------
