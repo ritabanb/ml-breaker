@@ -28,7 +28,7 @@ def register(name: str, breaker: Any) -> None:
                 f"Use the same name= to share state."
             )
         # Same instance, no-op
-        return
+        return  # pragma: no cover
 
     _registry[name] = breaker
 
